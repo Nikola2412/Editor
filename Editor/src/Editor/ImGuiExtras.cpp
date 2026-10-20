@@ -284,6 +284,17 @@ namespace ImGui
 
         currentRotation += delta * (1.0f - expf(-rotationSpeed * dt));
     }
+
+    void ResetImageTransition(ImTextureID currentTex)
+    {
+        m_CurrentTexture = currentTex;
+        isMorphing = false;
+        isSliding = false;
+        morph = 0.0f;
+        m_SlideOffset = 0.0f;
+        m_TargetSlideOffset = 0.0f;
+    }
+
     void AnimatedImage(float& currentRotation, float targetRotation, float& rotationSpeed, float& currentSize, float targetSize, float& sizeSpeed)
     {
         float dt = IM_DELTA_TIME;

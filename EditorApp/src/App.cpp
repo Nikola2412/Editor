@@ -189,13 +189,23 @@ void ExampleLayer::OnUIRender()
 			}
 
 			ImGui::SameLine();
-
 			ImGui::SetCursorPosY(imageTopY);
 			const ImVec2 imageSize(imageWidth, imageHeight);
 			const ImVec2 imagePosition = ImGui::GetCursorScreenPos();
+			m_PreviewPosition = imagePosition;
+			m_PreviewSize = imageSize;
 			ImGui::InvisibleButton("imgbtn", imageSize);
 
-			if (m_AnimationSelector == 0)
+			if (m_SharedTransition.active)
+			{
+				DrawImage(
+					m_PreviousTexID,
+					imagePosition,
+					imageSize,
+					m_Rotation
+				);
+			}
+			else if (m_AnimationSelector == 0)
 			{
 				SlideImage(
 					m_CurrentTexID,
@@ -396,6 +406,19 @@ void ExampleLayer::OnUIRender()
 					m_ListID = i;
 					setImg();
 					m_SlideTimer = 0.0f;
+
+					const ImVec2 thumbnailPosition = ImGui::GetItemRectMin();
+					m_SharedTransition.active = true;
+					m_SharedTransition.texture = m_TextureList[i];
+					m_SharedTransition.sourcePosition = ImVec2(
+						thumbnailPosition.x + style.FramePadding.x,
+						thumbnailPosition.y + style.FramePadding.y
+					);
+					m_SharedTransition.sourceSize = ImVec2(thumbnailSize, thumbnailSize);
+					m_SharedTransition.targetPosition = m_PreviewPosition;
+					m_SharedTransition.targetSize = m_PreviewSize;
+					m_SharedTransition.progress = 0.0f;
+					ResetImageTransition(m_CurrentTexID);
 				}
 			}
 
@@ -407,6 +430,42 @@ void ExampleLayer::OnUIRender()
 	ImGui::EndChild();
 	ImGui::PopStyleVar();
 	ImGui::PopStyleVar();
+
+	if (m_SharedTransition.active)
+	{
+		const float deltaTime = ImGui::GetIO().DeltaTime;
+		m_SharedTransition.progress = (std::min)(
+			1.0f,
+			m_SharedTransition.progress + deltaTime / 0.45f
+		);
+		const float progress = m_SharedTransition.progress;
+		const float easedProgress = progress * progress * (3.0f - 2.0f * progress);
+
+		const ImVec2 position(
+			m_SharedTransition.sourcePosition.x
+				+ (m_SharedTransition.targetPosition.x - m_SharedTransition.sourcePosition.x) * easedProgress,
+			m_SharedTransition.sourcePosition.y
+				+ (m_SharedTransition.targetPosition.y - m_SharedTransition.sourcePosition.y) * easedProgress
+		);
+		const ImVec2 size(
+			m_SharedTransition.sourceSize.x
+				+ (m_SharedTransition.targetSize.x - m_SharedTransition.sourceSize.x) * easedProgress,
+			m_SharedTransition.sourceSize.y
+				+ (m_SharedTransition.targetSize.y - m_SharedTransition.sourceSize.y) * easedProgress
+		);
+
+		ImGui::GetForegroundDrawList()->AddImage(
+			(ImTextureID)m_SharedTransition.texture->GetRendererID(),
+			position,
+			ImVec2(position.x + size.x, position.y + size.y)
+		);
+
+		if (progress >= 1.0f)
+		{
+			m_SharedTransition.active = false;
+			m_SharedTransition.texture.reset();
+		}
+	}
 
 	ImGui::End();
 

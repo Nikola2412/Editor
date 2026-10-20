@@ -56,6 +56,7 @@ namespace ImGui
 	void AnimateImageSize(float& currentSize, float targetSize, float& sizeSpeed = m_AnimSpeed);
 	void AnimateImageSize(float& currentWidth, float& currentHeight, float targetWidth, float targetHeight, float& sizeSpeed = m_AnimSpeed);
 	void AnimateImageRotation(float& currentRotation, float targetRotation, float& rotationSpeed = m_AnimSpeed);
+	void ResetImageTransition(ImTextureID currentTex);
 
 	void AnimatedImage(
 		float& currentRotation,

@@ -67,6 +67,21 @@ private:
 	float m_SlideTimer = 0.0f;
 	float m_SlideInterval = 3.0f;
 
+	struct SharedImageTransition
+	{
+		bool active = false;
+		Ref<Texture2D> texture;
+		ImVec2 sourcePosition = ImVec2(0.0f, 0.0f);
+		ImVec2 sourceSize = ImVec2(0.0f, 0.0f);
+		ImVec2 targetPosition = ImVec2(0.0f, 0.0f);
+		ImVec2 targetSize = ImVec2(0.0f, 0.0f);
+		float progress = 0.0f;
+	};
+
+	SharedImageTransition m_SharedTransition;
+	ImVec2 m_PreviewPosition = ImVec2(0.0f, 0.0f);
+	ImVec2 m_PreviewSize = ImVec2(0.0f, 0.0f);
+
 
 	SlideDirection m_SlideDirection = SlideDirection::R;
 
