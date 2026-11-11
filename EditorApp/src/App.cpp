@@ -87,6 +87,7 @@ void menuUI(Editor::Application* app)
 
 void ExampleLayer::onAttach()
 {
+    fallback = Texture2D::Load("temp.png");
 
     m_TextureList.reserve(5);
 
@@ -359,11 +360,19 @@ void ExampleLayer::OnUIRender()
             ? 0.0f
             : thumbnailWidth * m_TextureList.size() + style.ItemSpacing.x * (m_TextureList.size() - 1);
         const ImVec2 available = ImGui::GetContentRegionAvail();
-        if (collectionWidth <= available.x)
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (available.x - collectionWidth) * 0.5f);
-        ImGui::SetCursorPosY(
-            ImGui::GetCursorPosY() + (std::max)(0.0f, (available.y - thumbnailSize - style.FramePadding.y * 2.0f) * 0.5f)
-        );
+
+        if (m_TextureList.empty())
+        {
+            ImGui::TextDisabled("No images");
+        }
+        else
+        {
+            if (collectionWidth <= available.x)
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (available.x - collectionWidth) * 0.5f);
+            ImGui::SetCursorPosY(
+                ImGui::GetCursorPosY() + (std::max)(0.0f, (available.y - thumbnailSize - style.FramePadding.y * 2.0f) * 0.5f)
+            );
+        }
 
         for (size_t i = 0; i < m_TextureList.size(); ++i)
         {

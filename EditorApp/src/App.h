@@ -46,7 +46,7 @@ private:
 
 	Ref<Texture2D> m_Next;
 	Ref<Texture2D> m_Prev;
-	Ref<Texture2D> fallback = Texture2D::Load("temp.png");
+	Ref<Texture2D> fallback;
 	vec<Ref<Texture2D>> m_TextureList;
 
 	//float m_ImgSize = 256.0f;				// current (animated)
