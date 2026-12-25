@@ -8,20 +8,21 @@
 #include "backends/imgui_impl_opengl3.h"
 
 #include <cmath>
+#include <cstdint>
 #include <fstream>
-#include <limits>
 
 #include <GLFW/glfw3.h>
 #include <glad/glad.h>
 
 #include "App.h"
+#include "RendererAPI.h"
+#include "VulkanRenderer.h"
 
 namespace Editor
 {
 	namespace
 	{
-		constexpr float ApplicationTitleBarHeight = 35.0f;
-		constexpr double WindowAnimationDurationSeconds = 0.28;
+		constexpr float ApplicationTitleBarHeight = 40.0f;
 		constexpr int WindowResizeBorder = 6;
 	}
 
@@ -37,80 +38,104 @@ namespace Editor
 		io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;       // Enable Keyboard Controls
 		//io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;      // Enable Gamepad Controls
 		io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;           // Enable Docking
-		io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;         // Enable Multi-Viewport / Platform Windows
+#ifdef EDITOR_HAS_VULKAN
+		if (RendererAPI::GetAPI() == RendererAPI::API::OpenGL)
+		{
+			io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+		}
+		else
+		{
+			io.ConfigFlags &= ~ImGuiConfigFlags_ViewportsEnable;
+		}
+#endif
+		// Detached platform windows require a renderer backend for each window.
 		//io.ConfigFlags |= ImGuiConfigFlags_ViewportsNoTaskBarIcons;
 		//io.ConfigFlags |= ImGuiConfigFlags_ViewportsNoMerge;
 		io.ConfigFlags |= ImGuiConfigFlags_DpiEnableScaleViewports;
 		// Setup Dear ImGui style
 		ImGui::StyleColorsDark();
-		//ImGui::StyleColorsClassic();
-
-		// When viewports are enabled we tweak WindowRounding/WindowBg so platform windows can look identical to regular ones.
 		ImGuiStyle& style = ImGui::GetStyle();
+		style.WindowPadding = ImVec2(12.0f, 10.0f);
+		style.FramePadding = ImVec2(10.0f, 6.0f);
+		style.CellPadding = ImVec2(8.0f, 5.0f);
+		style.ItemSpacing = ImVec2(10.0f, 8.0f);
+		style.ItemInnerSpacing = ImVec2(8.0f, 6.0f);
+		style.IndentSpacing = 22.0f;
+		style.ScrollbarSize = 12.0f;
+		style.GrabMinSize = 12.0f;
 
-		if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
-		{
-			// ===== Layout & Shape =====
-			style.WindowRounding = 10.0f;
-			style.FrameRounding = 6.0f;
-			style.PopupRounding = 10.0f;
-			style.ScrollbarRounding = 12.0f;
-			style.GrabRounding = 6.0f;
+		style.WindowRounding = 0.0f;
+		style.ChildRounding = 6.0f;
+		style.FrameRounding = 5.0f;
+		style.PopupRounding = 7.0f;
+		style.ScrollbarRounding = 9.0f;
+		style.GrabRounding = 5.0f;
+		style.TabRounding = 5.0f;
 
-			style.WindowPadding = ImVec2(10.0f, 10.0f);
-			style.FramePadding = ImVec2(10.0f, 6.0f);
-			style.ItemSpacing = ImVec2(10.0f, 8.0f);
+		style.WindowBorderSize = 1.0f;
+		style.ChildBorderSize = 1.0f;
+		style.PopupBorderSize = 1.0f;
+		style.FrameBorderSize = 0.0f;
+		style.TabBorderSize = 0.0f;
+		style.Alpha = 1.0f;
 
-			style.ScrollbarSize = 12.0f;
-			style.GrabMinSize = 14.0f;
-
-			style.Alpha = 1.0f;
-
-			// ===== Colors (Dark Glass Theme) =====
-			ImVec4* colors = style.Colors;
-
-			colors[ImGuiCol_WindowBg] = ImVec4(0.08f, 0.09f, 0.11f, 0.95f);
-			colors[ImGuiCol_ChildBg] = ImVec4(0.10f, 0.11f, 0.13f, 0.90f);
-			colors[ImGuiCol_PopupBg] = ImVec4(0.10f, 0.10f, 0.12f, 0.98f);
-
-			colors[ImGuiCol_Border] = ImVec4(0.20f, 0.22f, 0.27f, 0.6f);
-			colors[ImGuiCol_BorderShadow] = ImVec4(0, 0, 0, 0);
-
-			colors[ImGuiCol_FrameBg] = ImVec4(0.14f, 0.15f, 0.18f, 1.00f);
-			colors[ImGuiCol_FrameBgHovered] = ImVec4(0.20f, 0.22f, 0.28f, 1.00f);
-			colors[ImGuiCol_FrameBgActive] = ImVec4(0.25f, 0.28f, 0.35f, 1.00f);
-
-			colors[ImGuiCol_TitleBg] = ImVec4(0.07f, 0.08f, 0.10f, 1.00f);
-			colors[ImGuiCol_TitleBgActive] = ImVec4(0.10f, 0.12f, 0.16f, 1.00f);
-			colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.05f, 0.05f, 0.06f, 0.75f);
-
-			colors[ImGuiCol_Button] = ImVec4(0.18f, 0.20f, 0.25f, 1.00f);
-			colors[ImGuiCol_ButtonHovered] = ImVec4(0.25f, 0.35f, 0.55f, 1.00f);
-			colors[ImGuiCol_ButtonActive] = ImVec4(0.20f, 0.30f, 0.50f, 1.00f);
-
-			colors[ImGuiCol_Header] = ImVec4(0.18f, 0.20f, 0.25f, 1.00f);
-			colors[ImGuiCol_HeaderHovered] = ImVec4(0.25f, 0.35f, 0.55f, 1.00f);
-			colors[ImGuiCol_HeaderActive] = ImVec4(0.20f, 0.30f, 0.50f, 1.00f);
-
-			colors[ImGuiCol_Tab] = ImVec4(0.12f, 0.14f, 0.18f, 1.00f);
-			colors[ImGuiCol_TabHovered] = ImVec4(0.25f, 0.35f, 0.55f, 1.00f);
-			colors[ImGuiCol_TabActive] = ImVec4(0.20f, 0.30f, 0.50f, 1.00f);
-
-			colors[ImGuiCol_CheckMark] = ImVec4(0.40f, 0.70f, 1.00f, 1.00f);
-			colors[ImGuiCol_SliderGrab] = ImVec4(0.30f, 0.55f, 0.85f, 1.00f);
-			colors[ImGuiCol_SliderGrabActive] = ImVec4(0.40f, 0.70f, 1.00f, 1.00f);
-
-			colors[ImGuiCol_ScrollbarBg] = ImVec4(0.08f, 0.09f, 0.11f, 0.60f);
-			colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.20f, 0.22f, 0.27f, 0.8f);
-			colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.30f, 0.35f, 0.45f, 0.9f);
-			colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.35f, 0.40f, 0.50f, 1.0f);
-
-			colors[ImGuiCol_Button] = ImVec4(0.20f, 0.25f, 0.35f, 1.00f);
-			colors[ImGuiCol_ButtonHovered] = ImVec4(0.30f, 0.35f, 0.50f, 1.00f);
-			colors[ImGuiCol_ButtonActive] = ImVec4(0.25f, 0.30f, 0.45f, 1.00f);
-			colors[ImGuiCol_Header] = ImVec4(0.20f, 0.30f, 0.45f, 1.00f);
-			colors[ImGuiCol_HeaderHovered] = ImVec4(0.30f, 0.40f, 0.60f, 1.00f);
-		}
+		ImVec4* colors = style.Colors;
+		colors[ImGuiCol_Text] = ImVec4(0.91f, 0.92f, 0.95f, 1.00f);
+		colors[ImGuiCol_TextDisabled] = ImVec4(0.53f, 0.56f, 0.62f, 1.00f);
+		colors[ImGuiCol_WindowBg] = ImVec4(0.09f, 0.10f, 0.12f, 1.00f);
+		colors[ImGuiCol_ChildBg] = ImVec4(0.11f, 0.12f, 0.15f, 1.00f);
+		colors[ImGuiCol_PopupBg] = ImVec4(0.12f, 0.13f, 0.16f, 1.00f);
+		colors[ImGuiCol_Border] = ImVec4(0.22f, 0.24f, 0.29f, 1.00f);
+		colors[ImGuiCol_BorderShadow] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
+		colors[ImGuiCol_FrameBg] = ImVec4(0.15f, 0.16f, 0.20f, 1.00f);
+		colors[ImGuiCol_FrameBgHovered] = ImVec4(0.19f, 0.21f, 0.26f, 1.00f);
+		colors[ImGuiCol_FrameBgActive] = ImVec4(0.22f, 0.25f, 0.31f, 1.00f);
+		colors[ImGuiCol_TitleBg] = ImVec4(0.08f, 0.09f, 0.11f, 1.00f);
+		colors[ImGuiCol_TitleBgActive] = ImVec4(0.11f, 0.12f, 0.15f, 1.00f);
+		colors[ImGuiCol_TitleBgCollapsed] = ImVec4(0.08f, 0.09f, 0.11f, 1.00f);
+		colors[ImGuiCol_MenuBarBg] = ImVec4(0.10f, 0.11f, 0.14f, 1.00f);
+		colors[ImGuiCol_ScrollbarBg] = ImVec4(0.08f, 0.09f, 0.11f, 1.00f);
+		colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.24f, 0.27f, 0.33f, 1.00f);
+		colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.32f, 0.36f, 0.43f, 1.00f);
+		colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.40f, 0.45f, 0.53f, 1.00f);
+		colors[ImGuiCol_CheckMark] = ImVec4(0.43f, 0.66f, 1.00f, 1.00f);
+		colors[ImGuiCol_SliderGrab] = ImVec4(0.35f, 0.57f, 0.91f, 1.00f);
+		colors[ImGuiCol_SliderGrabActive] = ImVec4(0.49f, 0.70f, 1.00f, 1.00f);
+		colors[ImGuiCol_Button] = ImVec4(0.17f, 0.19f, 0.23f, 1.00f);
+		colors[ImGuiCol_ButtonHovered] = ImVec4(0.24f, 0.34f, 0.51f, 1.00f);
+		colors[ImGuiCol_ButtonActive] = ImVec4(0.29f, 0.43f, 0.65f, 1.00f);
+		colors[ImGuiCol_Header] = ImVec4(0.17f, 0.21f, 0.29f, 1.00f);
+		colors[ImGuiCol_HeaderHovered] = ImVec4(0.22f, 0.31f, 0.46f, 1.00f);
+		colors[ImGuiCol_HeaderActive] = ImVec4(0.27f, 0.39f, 0.58f, 1.00f);
+		colors[ImGuiCol_Separator] = ImVec4(0.23f, 0.25f, 0.30f, 1.00f);
+		colors[ImGuiCol_SeparatorHovered] = ImVec4(0.35f, 0.51f, 0.75f, 1.00f);
+		colors[ImGuiCol_SeparatorActive] = ImVec4(0.43f, 0.66f, 1.00f, 1.00f);
+		colors[ImGuiCol_ResizeGrip] = ImVec4(0.35f, 0.57f, 0.91f, 0.25f);
+		colors[ImGuiCol_ResizeGripHovered] = ImVec4(0.35f, 0.57f, 0.91f, 0.67f);
+		colors[ImGuiCol_ResizeGripActive] = ImVec4(0.43f, 0.66f, 1.00f, 0.95f);
+		colors[ImGuiCol_Tab] = ImVec4(0.12f, 0.13f, 0.16f, 1.00f);
+		colors[ImGuiCol_TabHovered] = ImVec4(0.25f, 0.36f, 0.53f, 1.00f);
+		colors[ImGuiCol_TabSelected] = ImVec4(0.18f, 0.22f, 0.30f, 1.00f);
+		colors[ImGuiCol_TabSelectedOverline] = ImVec4(0.43f, 0.66f, 1.00f, 1.00f);
+		colors[ImGuiCol_TabDimmed] = ImVec4(0.10f, 0.11f, 0.14f, 1.00f);
+		colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.15f, 0.17f, 0.22f, 1.00f);
+		colors[ImGuiCol_DockingPreview] = ImVec4(0.35f, 0.57f, 0.91f, 0.55f);
+		colors[ImGuiCol_DockingEmptyBg] = ImVec4(0.08f, 0.09f, 0.11f, 1.00f);
+		colors[ImGuiCol_PlotLines] = ImVec4(0.55f, 0.68f, 0.85f, 1.00f);
+		colors[ImGuiCol_PlotLinesHovered] = ImVec4(0.43f, 0.66f, 1.00f, 1.00f);
+		colors[ImGuiCol_PlotHistogram] = ImVec4(0.43f, 0.66f, 1.00f, 1.00f);
+		colors[ImGuiCol_PlotHistogramHovered] = ImVec4(0.58f, 0.75f, 1.00f, 1.00f);
+		colors[ImGuiCol_TableHeaderBg] = ImVec4(0.14f, 0.16f, 0.20f, 1.00f);
+		colors[ImGuiCol_TableBorderStrong] = ImVec4(0.24f, 0.27f, 0.32f, 1.00f);
+		colors[ImGuiCol_TableBorderLight] = ImVec4(0.19f, 0.21f, 0.26f, 1.00f);
+		colors[ImGuiCol_TableRowBg] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
+		colors[ImGuiCol_TableRowBgAlt] = ImVec4(0.15f, 0.17f, 0.21f, 0.35f);
+		colors[ImGuiCol_TextSelectedBg] = ImVec4(0.28f, 0.43f, 0.65f, 0.45f);
+		colors[ImGuiCol_DragDropTarget] = ImVec4(0.58f, 0.78f, 1.00f, 1.00f);
+		colors[ImGuiCol_NavCursor] = ImVec4(0.43f, 0.66f, 1.00f, 1.00f);
+		colors[ImGuiCol_NavWindowingHighlight] = ImVec4(0.75f, 0.82f, 0.93f, 0.70f);
+		colors[ImGuiCol_NavWindowingDimBg] = ImVec4(0.05f, 0.06f, 0.08f, 0.65f);
+		colors[ImGuiCol_ModalWindowDimBg] = ImVec4(0.04f, 0.05f, 0.07f, 0.70f);
 
 		this->app = Application::GetInstance();
 		this->window = static_cast<GLFWwindow*>(app->GetWindow().GetNativeWindow());
@@ -127,8 +152,25 @@ namespace Editor
 		m_resizeCursorDiagonalNESW = glfwCreateStandardCursor(GLFW_RESIZE_NESW_CURSOR);
 
 		// Setup Platform/Renderer bindings
-		ImGui_ImplGlfw_InitForOpenGL(window, true);
-		ImGui_ImplOpenGL3_Init("#version 410");
+		bool rendererInitialized = false;
+#ifdef EDITOR_HAS_VULKAN
+		if (RendererAPI::GetAPI() == RendererAPI::API::Vulkan)
+		{
+			rendererInitialized = ImGui_ImplGlfw_InitForVulkan(window, true) &&
+				VulkanRenderer::InitImGui();
+		}
+		else
+#endif
+		{
+			rendererInitialized = ImGui_ImplGlfw_InitForOpenGL(window, true) &&
+				ImGui_ImplOpenGL3_Init("#version 410");
+		}
+		if (!rendererInitialized)
+		{
+			CORE_ERROR("Failed to initialize the ImGui renderer backend.");
+			return;
+		}
+		m_ApplicationIcon = Texture2D::Load(app->GetSpecification().Icon);
 
 		this->onAttach();
 
@@ -139,7 +181,12 @@ namespace Editor
 		CORE_INFO("Layer: {} detached", this->GetName());
 		saveWindowBounds();
 		// Cleanup ImGui
-		ImGui_ImplOpenGL3_Shutdown();
+#ifdef EDITOR_HAS_VULKAN
+		if (RendererAPI::GetAPI() == RendererAPI::API::Vulkan)
+			VulkanRenderer::ShutdownImGui();
+		else
+#endif
+			ImGui_ImplOpenGL3_Shutdown();
 		ImGui_ImplGlfw_Shutdown();
 		/*GLFWwindow* window = static_cast<GLFWwindow*>(app->GetWindow().GetNativeWindow());
 		glfwSetCursor(window, nullptr);
@@ -156,10 +203,20 @@ namespace Editor
 
 	void Layer::Begin()
 	{
-		ImGui_ImplOpenGL3_NewFrame();
+#ifdef EDITOR_HAS_VULKAN
+		if (RendererAPI::GetAPI() == RendererAPI::API::Vulkan)
+			VulkanRenderer::NewFrame();
+		else
+#endif
+			ImGui_ImplOpenGL3_NewFrame();
 		ImGui_ImplGlfw_NewFrame();
+		const bool nativeMoveCompleted = app->GetWindow().ConsumeNativeMoveCompleted();
+		if (nativeMoveCompleted)
+			ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, false);
 		ImGui::NewFrame();
-		updateWindowAnimation();
+		updateMinimizeState();
+		if (!m_minimizePending)
+			m_maximized = glfwGetWindowAttrib(window, GLFW_MAXIMIZED) == GLFW_TRUE;
 		updateWindowResize(window);
 	}
 	void Layer::End()
@@ -173,9 +230,15 @@ namespace Editor
 
 		// Rendering
 		ImGui::Render();
-		ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+#ifdef EDITOR_HAS_VULKAN
+		if (RendererAPI::GetAPI() == RendererAPI::API::Vulkan)
+			VulkanRenderer::Render(ImGui::GetDrawData());
+		else
+#endif
+			ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
-		if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable)
+		if (RendererAPI::GetAPI() == RendererAPI::API::OpenGL &&
+			(io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable))
 		{
 			GLFWwindow* backup_current_context = glfwGetCurrentContext();
 			ImGui::UpdatePlatformWindows();
@@ -186,8 +249,11 @@ namespace Editor
 	void Layer::OnUpdate(float deltaTime)
 	{
 		//Log::GetCoreLogger()->Info("Layer: " + this->GetName() + " updated");
-		glClearColor(0.1f, 0.1f, 0.1f, 1);
-		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		if (RendererAPI::GetAPI() == RendererAPI::API::OpenGL)
+		{
+			glClearColor(0.1f, 0.1f, 0.1f, 1);
+			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		}
 	}
 
 	void Layer::dockSpace()
@@ -244,20 +310,6 @@ namespace Editor
 			m_UICallback();
 		}
 	}
-	void Layer::startWindowAnimation(const WindowBounds& target, float targetOpacity, bool minimizeAtEnd)
-	{
-
-		glfwGetWindowPos(window, &m_animationStartBounds.x, &m_animationStartBounds.y);
-		glfwGetWindowSize(window, &m_animationStartBounds.width, &m_animationStartBounds.height);
-
-		m_animationTargetBounds = target;
-		m_animationStartOpacity = glfwGetWindowOpacity(window);
-		m_animationTargetOpacity = targetOpacity;
-		m_animationElapsedSeconds = 0.0f;
-		m_minimizeAfterAnimation = minimizeAtEnd;
-		m_windowAnimationActive = true;
-	}
-
 	bool Layer::loadWindowBounds(WindowBounds& bounds)
 	{
 		std::ifstream stateFile("window-state.ini");
@@ -265,6 +317,65 @@ namespace Editor
 		if (!(stateFile >> savedBounds.x >> savedBounds.y >> savedBounds.width >> savedBounds.height) ||
 			savedBounds.width < 320 || savedBounds.height < 200)
 			return false;
+
+		int monitorCount = 0;
+		GLFWmonitor** monitors = glfwGetMonitors(&monitorCount);
+		bool titleBarVisible = false;
+		const int64_t titleBarHeight = (std::min)(savedBounds.height,
+			static_cast<int>(ApplicationTitleBarHeight));
+		const int64_t minimumVisibleWidth = (std::min)(savedBounds.width, 320);
+		for (int index = 0; monitors && index < monitorCount; ++index)
+		{
+			int monitorX = 0;
+			int monitorY = 0;
+			int monitorWidth = 0;
+			int monitorHeight = 0;
+			glfwGetMonitorWorkarea(
+				monitors[index], &monitorX, &monitorY, &monitorWidth, &monitorHeight);
+
+			const int64_t overlapWidth = (std::min)(
+				static_cast<int64_t>(savedBounds.x) + savedBounds.width,
+				static_cast<int64_t>(monitorX) + monitorWidth) -
+				(std::max)(static_cast<int64_t>(savedBounds.x), static_cast<int64_t>(monitorX));
+			const int64_t overlapHeight = (std::min)(
+				static_cast<int64_t>(savedBounds.y) + titleBarHeight,
+				static_cast<int64_t>(monitorY) + monitorHeight) -
+				(std::max)(static_cast<int64_t>(savedBounds.y), static_cast<int64_t>(monitorY));
+			if (overlapWidth >= minimumVisibleWidth &&
+				overlapHeight >= titleBarHeight)
+			{
+				titleBarVisible = true;
+				break;
+			}
+		}
+
+		if (!titleBarVisible)
+		{
+			GLFWmonitor* primaryMonitor = glfwGetPrimaryMonitor();
+			if (primaryMonitor)
+			{
+				int monitorX = 0;
+				int monitorY = 0;
+				int monitorWidth = 0;
+				int monitorHeight = 0;
+				glfwGetMonitorWorkarea(
+					primaryMonitor, &monitorX, &monitorY, &monitorWidth, &monitorHeight);
+
+				const int64_t minimumX =
+					static_cast<int64_t>(monitorX) + minimumVisibleWidth - savedBounds.width;
+				const int64_t maximumX =
+					static_cast<int64_t>(monitorX) + monitorWidth - minimumVisibleWidth;
+				const int64_t minimumY =
+					static_cast<int64_t>(monitorY) + titleBarHeight - titleBarHeight;
+				const int64_t maximumY =
+					static_cast<int64_t>(monitorY) + monitorHeight - titleBarHeight;
+				savedBounds.x = static_cast<int>((std::clamp)(
+					static_cast<int64_t>(savedBounds.x), minimumX, maximumX));
+				savedBounds.y = static_cast<int>((std::clamp)(
+					static_cast<int64_t>(savedBounds.y), minimumY, maximumY));
+				CORE_WARN("Saved window position was off-screen; restoring it onto the primary monitor.");
+			}
+		}
 
 		bounds = savedBounds;
 		return true;
@@ -276,10 +387,8 @@ namespace Editor
 		WindowBounds bounds;
 		if (m_maximized)
 			bounds = m_restoreBounds;
-		else if (m_minimizePending || (m_windowAnimationActive && m_minimizeAfterAnimation))
+		else if (m_minimizePending)
 			bounds = m_minimizeRestoreBounds;
-		else if (m_windowAnimationActive)
-			bounds = m_animationTargetBounds;
 		else
 		{
 			glfwGetWindowPos(window, &bounds.x, &bounds.y);
@@ -297,108 +406,31 @@ namespace Editor
 
 	void Layer::toggleMaximize()
 	{
-		if (m_windowAnimationActive || m_minimizePending)
+		if (m_minimizePending)
 			return;
 
 		if (m_maximized)
 		{
 			m_maximized = false;
-			startWindowAnimation(m_restoreBounds, 1.0f, false);
+			glfwRestoreWindow(window);
 			return;
 		}
-
 
 		glfwGetWindowPos(window, &m_restoreBounds.x, &m_restoreBounds.y);
 		glfwGetWindowSize(window, &m_restoreBounds.width, &m_restoreBounds.height);
 		if (m_restoreBounds.width <= 0 || m_restoreBounds.height <= 0)
 			return;
 
-		int windowCenterX = m_restoreBounds.x + m_restoreBounds.width / 2;
-		int windowCenterY = m_restoreBounds.y + m_restoreBounds.height / 2;
-		int monitorCount = 0;
-		GLFWmonitor** monitors = glfwGetMonitors(&monitorCount);
-		GLFWmonitor* targetMonitor = glfwGetPrimaryMonitor();
-		long long nearestDistance = (std::numeric_limits<long long>::max)();
-
-		for (int index = 0; index < monitorCount; ++index)
-		{
-			int areaX = 0;
-			int areaY = 0;
-			int areaWidth = 0;
-			int areaHeight = 0;
-			glfwGetMonitorWorkarea(monitors[index], &areaX, &areaY, &areaWidth, &areaHeight);
-
-			const int dx = windowCenterX < areaX ? areaX - windowCenterX :
-				windowCenterX > areaX + areaWidth ? windowCenterX - areaX - areaWidth : 0;
-			const int dy = windowCenterY < areaY ? areaY - windowCenterY :
-				windowCenterY > areaY + areaHeight ? windowCenterY - areaY - areaHeight : 0;
-			const long long distance = static_cast<long long>(dx) * dx + static_cast<long long>(dy) * dy;
-			if (distance < nearestDistance)
-			{
-				nearestDistance = distance;
-				targetMonitor = monitors[index];
-			}
-		}
-
-		if (!targetMonitor)
-			return;
-
-		WindowBounds targetBounds;
-		glfwGetMonitorWorkarea(targetMonitor, &targetBounds.x, &targetBounds.y,
-			&targetBounds.width, &targetBounds.height);
 		m_maximized = true;
-		startWindowAnimation(targetBounds, 1.0f, false);
+		glfwMaximizeWindow(window);
 	}
 
-	void Layer::updateWindowAnimation()
+	void Layer::updateMinimizeState()
 	{
-
-
 		if (m_minimizePending && !glfwGetWindowAttrib(window, GLFW_ICONIFIED))
 		{
 			m_minimizePending = false;
 			m_maximized = m_minimizeRestoreMaximized;
-			glfwSetWindowOpacity(window, 0.0f);
-			startWindowAnimation(m_minimizeRestoreBounds, 1.0f, false);
-		}
-
-		if (!m_windowAnimationActive)
-			return;
-
-		m_animationElapsedSeconds += ImGui::GetIO().DeltaTime;
-		float progress = m_animationElapsedSeconds /
-			static_cast<float>(WindowAnimationDurationSeconds);
-		if (progress < 0.0f)
-			progress = 0.0f;
-		if (progress > 1.0f)
-			progress = 1.0f;
-		const float easedProgress = progress * progress * (3.0f - 2.0f * progress);
-
-		const int x = static_cast<int>(m_animationStartBounds.x +
-			(m_animationTargetBounds.x - m_animationStartBounds.x) * easedProgress);
-		const int y = static_cast<int>(m_animationStartBounds.y +
-			(m_animationTargetBounds.y - m_animationStartBounds.y) * easedProgress);
-		const int width = static_cast<int>(m_animationStartBounds.width +
-			(m_animationTargetBounds.width - m_animationStartBounds.width) * easedProgress);
-		const int height = static_cast<int>(m_animationStartBounds.height +
-			(m_animationTargetBounds.height - m_animationStartBounds.height) * easedProgress);
-		const float opacity = m_animationStartOpacity +
-			(m_animationTargetOpacity - m_animationStartOpacity) * easedProgress;
-
-		glfwSetWindowPos(window, x, y);
-		glfwSetWindowSize(window, width > 0 ? width : 1, height > 0 ? height : 1);
-		glfwSetWindowOpacity(window, opacity);
-
-		if (progress >= 1.0f)
-		{
-			m_windowAnimationActive = false;
-			const bool minimize = m_minimizeAfterAnimation;
-			m_minimizeAfterAnimation = false;
-			if (minimize)
-			{
-				m_minimizePending = true;
-				glfwIconifyWindow(window);
-			}
 		}
 	}
 
@@ -412,7 +444,7 @@ namespace Editor
 		constexpr int MinimumHeight = 200;
 
 		const ImGuiIO& io = ImGui::GetIO();
-		const bool canResize = !m_maximized && !m_windowAnimationActive && !m_minimizePending;
+		const bool canResize = !m_maximized && !m_minimizePending;
 		int windowX = 0;
 		int windowY = 0;
 		int windowWidth = 0;
@@ -514,8 +546,10 @@ namespace Editor
 			newHeight = MinimumHeight;
 		}
 
-		glfwSetWindowSize(window, newWidth, newHeight);
-		glfwSetWindowPos(window, newX, newY);
+		if (newWidth != windowWidth || newHeight != windowHeight)
+			glfwSetWindowSize(window, newWidth, newHeight);
+		if (newX != windowX || newY != windowY)
+			glfwSetWindowPos(window, newX, newY);
 	}
 
 	void Layer::applicationDecoration()
@@ -527,7 +561,7 @@ namespace Editor
 
 		const ImVec2 windowPos = ImGui::GetWindowPos();
 		const ImVec2 windowSize = ImGui::GetWindowSize();
-		const float buttonWidth = 45.0f;
+		const float buttonWidth = 50.0f;
 		drawList->AddRectFilled(
 			windowPos,
 			ImVec2(windowPos.x + windowSize.x, windowPos.y + ApplicationTitleBarHeight),
@@ -541,21 +575,48 @@ namespace Editor
 		ImGui::PushStyleColor(ImGuiCol_MenuBarBg, ImVec4(18.0f / 255.0f, 20.0f / 255.0f, 25.0f / 255.0f, 1.0f));
 		if (ImGui::BeginMenuBar())
 		{
+			if (m_ApplicationIcon && m_ApplicationIcon->IsLoaded())
+			{
+				const ImVec2 iconMin(
+					windowPos.x + 12.0f,
+					windowPos.y + (ApplicationTitleBarHeight - 19.0f) * 0.5f);
+				drawList->AddImage(
+					(ImTextureID)m_ApplicationIcon->GetRendererID(),
+					iconMin,
+					ImVec2(iconMin.x + 19.0f, iconMin.y + 19.0f),
+					ImVec2(0.0f, 0.0f),
+					ImVec2(1.0f, 1.0f),
+					IM_COL32(235, 238, 245, 255)
+				);
+			}
+			ImGui::SetCursorPosX(40.0f);
+			const ImGuiStyle& style = ImGui::GetStyle();
+			ImGui::PushStyleVar(
+				ImGuiStyleVar_FramePadding,
+				ImVec2(6.0f, (ApplicationTitleBarHeight - ImGui::GetFontSize()) * 0.5f));
 			UICallBackRender();
+			ImGui::PopStyleVar();
 
 			const ImVec2 mousePosition = ImGui::GetMousePos();
 			const bool overWindowControls = mousePosition.x >=
 				windowPos.x + windowSize.x - buttonWidth * 3.0f;
 			const bool overTitleBar = mousePosition.y >= windowPos.y &&
 				mousePosition.y < windowPos.y + ApplicationTitleBarHeight;
-			const bool titleBarClicked = overTitleBar && ImGui::IsWindowHovered() &&
-				!ImGui::IsAnyItemHovered() && !overWindowControls &&
+			const bool titleBarHit = overTitleBar && ImGui::IsWindowHovered() &&
+				!ImGui::IsAnyItemHovered() && !overWindowControls;
+			const bool titleBarDoubleClicked = titleBarHit &&
+				ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+			const bool titleBarClicked = titleBarHit &&
 				ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-			if (titleBarClicked && !m_resizingWindow && !m_windowAnimationActive && !m_minimizePending)
+			if (titleBarDoubleClicked && !m_resizingWindow && !m_minimizePending)
 			{
-				if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+				toggleMaximize();
+				m_draggingWindow = false;
+			}
+			else if (titleBarClicked && !m_resizingWindow && !m_minimizePending)
+			{
+				if (app->GetWindow().StartNativeMove())
 				{
-					toggleMaximize();
 					m_draggingWindow = false;
 				}
 				else
@@ -566,6 +627,12 @@ namespace Editor
 					glfwGetCursorPos(window, &cursorX, &cursorY);
 					m_dragStartMouseX = m_dragStartWindowX + cursorX;
 					m_dragStartMouseY = m_dragStartWindowY + cursorY;
+					if (glfwGetWindowAttrib(window, GLFW_MAXIMIZED) != GLFW_TRUE)
+					{
+						glfwGetWindowPos(window, &m_restoreBounds.x, &m_restoreBounds.y);
+						glfwGetWindowSize(
+							window, &m_restoreBounds.width, &m_restoreBounds.height);
+					}
 					m_draggingWindow = true;
 				}
 			}
@@ -599,6 +666,7 @@ namespace Editor
 							? m_restoreBounds.height : ApplicationTitleBarHeight;
 						m_dragStartWindowX = static_cast<int>(screenX - restoredWidth * cursorRatio);
 						m_dragStartWindowY = static_cast<int>(screenY - titleBarOffset);
+						glfwRestoreWindow(window);
 						glfwSetWindowSize(window, restoredWidth, restoredHeight);
 						glfwSetWindowPos(window, m_dragStartWindowX, m_dragStartWindowY);
 						m_dragStartMouseX = screenX;
@@ -609,11 +677,14 @@ namespace Editor
 					}
 					else if (!m_maximized)
 					{
-						glfwSetWindowPos(
-							window,
-							m_dragStartWindowX + static_cast<int>(screenX - m_dragStartMouseX),
-							m_dragStartWindowY + static_cast<int>(screenY - m_dragStartMouseY)
-						);
+						const double dragDistanceX = screenX - m_dragStartMouseX;
+						const double dragDistanceY = screenY - m_dragStartMouseY;
+						const int targetX = m_dragStartWindowX +
+							static_cast<int>(dragDistanceX);
+						const int targetY = m_dragStartWindowY +
+							static_cast<int>(dragDistanceY);
+						if (targetX != currentWindowX || targetY != currentWindowY)
+							glfwSetWindowPos(window, targetX, targetY);
 					}
 				}
 				else
@@ -623,6 +694,35 @@ namespace Editor
 					{
 						glfwGetWindowPos(window, &m_restoreBounds.x, &m_restoreBounds.y);
 						glfwGetWindowSize(window, &m_restoreBounds.width, &m_restoreBounds.height);
+
+						int windowX = 0;
+						int windowY = 0;
+						double localCursorX = 0.0;
+						double localCursorY = 0.0;
+						glfwGetWindowPos(window, &windowX, &windowY);
+						glfwGetCursorPos(window, &localCursorX, &localCursorY);
+						const int cursorX = windowX + static_cast<int>(localCursorX);
+						const int cursorY = windowY + static_cast<int>(localCursorY);
+
+						int monitorCount = 0;
+						GLFWmonitor** monitors = glfwGetMonitors(&monitorCount);
+						for (int index = 0; index < monitorCount; ++index)
+						{
+							int workX = 0;
+							int workY = 0;
+							int workWidth = 0;
+							int workHeight = 0;
+							glfwGetMonitorWorkarea(
+								monitors[index], &workX, &workY, &workWidth, &workHeight);
+
+							if (cursorX >= workX && cursorX < workX + workWidth &&
+								cursorY <= workY + 2)
+							{
+								m_maximized = true;
+								glfwMaximizeWindow(window);
+								break;
+							}
+						}
 					}
 				}
 			}
@@ -647,20 +747,13 @@ namespace Editor
 			// Minimize
 			if (ImGui::Button("##Minimize", ImVec2(buttonWidth, ApplicationTitleBarHeight)))
 			{
-				if (!m_windowAnimationActive && !m_minimizePending)
+				if (!m_minimizePending)
 				{
 					glfwGetWindowPos(window, &m_minimizeRestoreBounds.x, &m_minimizeRestoreBounds.y);
 					glfwGetWindowSize(window, &m_minimizeRestoreBounds.width, &m_minimizeRestoreBounds.height);
 					m_minimizeRestoreMaximized = m_maximized;
-
-					WindowBounds minimizedBounds = m_minimizeRestoreBounds;
-					const int minimizedWidth = minimizedBounds.width > 72 ? 72 : minimizedBounds.width;
-					const int minimizedHeight = minimizedBounds.height > 48 ? 48 : minimizedBounds.height;
-					minimizedBounds.x += (minimizedBounds.width - minimizedWidth) / 2;
-					minimizedBounds.y += (minimizedBounds.height - minimizedHeight) / 2;
-					minimizedBounds.width = minimizedWidth;
-					minimizedBounds.height = minimizedHeight;
-					startWindowAnimation(minimizedBounds, 0.0f, true);
+					m_minimizePending = true;
+					glfwIconifyWindow(window);
 				}
 			}
 

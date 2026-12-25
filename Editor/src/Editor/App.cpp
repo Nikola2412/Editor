@@ -20,39 +20,58 @@ namespace Editor
 		);
 	}
 
-	/*Application::~Application()
+	Application::~Application()
 	{
+		if (layer)
+		{
+			layer->OnDetach();
+			layer.reset();
+		}
 		Shutdown();
 		Instance = nullptr;
-	}*/
+	}
 
 	void Application::Run()
 	{
-
+		bool wasMinimized = false;
 		while (m_Running)
 		{
-			float time = Time::GetTime();
-			timestep = time - lastFrameTime;
+			const bool minimized = m_WindowHandle->isMinimized();
+			if (minimized != wasMinimized)
+			{
+				if (minimized)
+					CORE_INFO("Window is minimized.");
+				wasMinimized = minimized;
+			}
 
-			if (glfwGetWindowAttrib(static_cast<GLFWwindow*>(m_WindowHandle->GetNativeWindow()), GLFW_FOCUSED))
-				lastFrameTime = time;
-			
-
-			if (timestep.getSeconds() < 10 && !m_WindowHandle->isMinimized())
+			if (!minimized)
 				RenderOneFrame();
 
 			m_WindowHandle->Update();
 		}
-		layer->OnDetach();
-		//Shutdown();
+		if (layer)
+		{
+			layer->OnDetach();
+			layer.reset();
+		}
+		Shutdown();
 	}
 
 	void Application::RenderOneFrame()
 	{
 		// This mirrors the per-frame UI steps used in Run(), but performs only the UI render
 		// so it is safe to call from the refresh callback.
-		if (!layer || m_RenderingFrame)
+		if (!layer)
 			return;
+
+		const float time = Time::GetTime();
+		timestep = time - lastFrameTime;
+		lastFrameTime = time;
+		if (timestep.getSeconds() >= 10.0f || m_WindowHandle->isMinimized())
+		{
+			CORE_INFO("Time: {0} seconds", timestep.getSeconds());
+			return;
+		}
 
 		m_RenderingFrame = true;
 		layer->OnUpdate(timestep);
@@ -62,6 +81,15 @@ namespace Editor
 		layer->OnUIRender();
 		layer->End();
 		m_RenderingFrame = false;
+
+		m_FPSWindowTime += timestep.getSeconds();
+		++m_FPSWindowFrames;
+		if (m_FPSWindowTime >= 0.5f)
+		{
+			m_FPS = static_cast<int>(m_FPSWindowFrames / m_FPSWindowTime + 0.5f);
+			m_FPSWindowTime = 0.0f;
+			m_FPSWindowFrames = 0;
+		}
 
 		//m_WindowHandle->Update();
 	}

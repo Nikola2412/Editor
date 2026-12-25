@@ -37,19 +37,26 @@ namespace Editor {
 		bool isMinimized() const;
 
 		void Update();
+		void Present();
 
 		void Resize(uint32_t w,uint32_t h);
 
 		void SetVSync(bool interval = true);
+		bool StartNativeMove();
+		bool ConsumeNativeMoveCompleted();
 
 		void Init(const WindowProps& spec);
 
 		void* GetNativeWindow() const { return m_Window; };
 
 	private:
-		GLFWwindow* m_Window;
+		void BeginNativeMove();
+
+		GLFWwindow* m_Window = nullptr;
 		WindowProps m_Data;
 		bool minimized = false;
+		bool m_NativeMovePending = false;
+		bool m_NativeMoveCompleted = false;
 	};
 
 }
