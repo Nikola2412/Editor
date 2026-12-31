@@ -2,6 +2,14 @@
 
 #include <memory>
 
+#if defined(_MSC_VER)
+	#define WEAK_SYMBOL
+#elif defined(__GNUC__) || defined(__clang__)
+	#define WEAK_SYMBOL __attribute__((weak))
+#else
+	#define WEAK_SYMBOL
+#endif
+
 #ifdef DEBUG
 	#if defined(PLATFORM_WINDOWS)
 		#define DEBUGBREAK() __debugbreak()
@@ -13,7 +21,7 @@
 #endif
 	#define ENABLE_ASSERTS
 #else
-#	define DEBUGBREAK()
+	#define DEBUGBREAK()
 #endif
 
 #define EXPAND_MACRO(x) x
